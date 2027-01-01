@@ -111,11 +111,12 @@ struct ScanData {
 
 struct CoordinateVariables {
   CoordinateVariables() : nc_time(new TimeData), forecast_period(new TimeData),
-    lat_ids(), lon_ids(), level_info()  { }
+    lat_ids(), lon_ids(), rlat(), rlon(), level_info()  { }
 
   shared_ptr<TimeData> nc_time;
   shared_ptr<TimeData> forecast_period;
   vector<string> lat_ids, lon_ids;
+  string rlat, rlon;
   vector<metautils::NcLevel::LevelInfo> level_info;
 };
 
@@ -3196,6 +3197,7 @@ void find_coordinate_variables(CoordinateVariables& coord_vars, GridData&
           standard_name_value = string(reinterpret_cast<char *>(&attr_it->
               second.vlen.buffer[4]), len);
         }
+        trim(standard_name_value);
       }
       if (units_value.find("since") != string::npos) {
         if (found_time) {
@@ -3254,6 +3256,12 @@ void find_coordinate_variables(CoordinateVariables& coord_vars, GridData&
               coord_vars.forecast_period->units.append(1, 's');
             }
           }
+        } else if (standard_name_value == "projection_x_coordinate" ||
+            standard_name_value == "grid_longitude") {
+          coord_vars.rlon = var_name;
+        } else if (standard_name_value == "projection_y_coordinate" ||
+            standard_name_value == "grid_latitude") {
+          coord_vars.rlat = var_name;
         } else {
           if (unique_level_id_set.find(var_name) == unique_level_id_set.end()) {
             coord_vars.level_info.emplace_back();
@@ -4205,6 +4213,10 @@ if (!grid_data.reference_time.id.empty()) {
     cout << "...found time ('" << grid_data.valid_time.id << "'), latitude ('"
         << vector_to_string(coord_vars.lat_ids) << "'), and longitude ('" <<
         vector_to_string(coord_vars.lon_ids) << "') coordinates..." << endl;
+    if (!coord_vars.rlat.empty() && !coord_vars.rlon.empty()) {
+      cout << "...also found rotated grid coordinate variables ('" <<
+          coord_vars.rlat << "', '" << coord_vars.rlon << "')..." << endl;
+    }
   }
   grid_data.valid_time.ds = is->dataset("/" + grid_data.valid_time.id);
   if (grid_data.valid_time.ds == nullptr) {
