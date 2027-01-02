@@ -3995,8 +3995,8 @@ bool grid_is_non_centered_lambert_conformal(const HDF5::DataArray& lats, const
   return true;
 }
 
-bool grid_is_lambert_conformal(const GridData& grid_data,
-    Grid::GridDimensions& dim, Grid::GridDefinition& def) {
+bool grid_is_lambert_conformal(const GridData& grid_data, Grid::GridDimensions&
+    dim, Grid::GridDefinition& def) {
   if (gatherxml::verbose_operation) {
     cout << "...checking grid for a Lambert-Conformal projection..." <<
         endl;
@@ -4013,6 +4013,48 @@ bool grid_is_lambert_conformal(const GridData& grid_data,
         "Lambert-Conformal projection." << endl;
   }
   return false;
+}
+
+bool determined_grid_type(const GridData& grid_data, Grid::GridDimensions& dim,
+    Grid::GridDefinition& def) {
+  bool b = false; // return value
+  b = grid_is_polar_stereographic(grid_data, dim, def);
+  if (b) {
+    return b;
+  }
+  b = grid_is_lambert_conformal(grid_data, dim, def);
+  if (b) {
+    return b;
+  }
+  if (def.dx > 0. && def.dy > 0. && dim.x > 0 && dim.y > 0) {
+    auto ds = sget_hdf5()->dataset("/lambert_conformal_conic");
+    if (ds != nullptr) {
+      auto attr_it = ds->attributes.find("longitude_of_central_meridian");
+      if (attr_it != ds->attributes.end() && attr_it->second._class_ == 1) {
+        def.olongitude = decode_hdf5_float(attr_it->second, -999.);
+      }
+      attr_it = ds->attributes.find("standard_parallel");
+      if (attr_it != ds->attributes.end() && attr_it->second._class_ == 1) {
+        def.stdparallel1 = -99.;
+        if (attr_it->second.dim_sizes.size() == 1) {
+          if (attr_it->second.dim_sizes[0] == 1) {
+            def.stdparallel1 = decode_hdf5_float(attr_it->second, -99.);
+            def.stdparallel2 = def.stdparallel1;
+          } else if (attr_it->second.dim_sizes[0] == 2) {
+            def.stdparallel1 = decode_hdf5_float(attr_it->second, -99., 0);
+            def.stdparallel2 = decode_hdf5_float(attr_it->second, -99., 1);
+          }
+        }
+      }
+      if (def.olongitude > -999. && def.stdparallel1 > -99.) {
+        def.llatitude = def.stdparallel1;
+        def.projection_flag = def.llatitude >= 0. ? 0 : 1;
+        def.type = Grid::Type::lambertConformal;
+        return true;
+      }
+    }
+  }
+  return b;
 }
 
 void add_new_grid(const GridData& gd, CoordinateVariables& cv, size_t nlev,
@@ -4421,48 +4463,7 @@ if (!grid_data.reference_time.id.empty()) {
             continue;
           }
         }
-        auto determined_grid_type = grid_is_2d_lat_lon(grid_data, dim, def);
-        if (!determined_grid_type) {
-            determined_grid_type = grid_is_polar_stereographic(grid_data, dim,
-                def);
-        }
-        if (!determined_grid_type) {
-          determined_grid_type = grid_is_lambert_conformal(grid_data, dim, def);
-        }
-        if (!determined_grid_type && def.dx > 0. && def.dy > 0. && dim.x > 0 &&
-            dim.y > 0) {
-          auto ds = is->dataset("/lambert_conformal_conic");
-          if (ds != nullptr) {
-            auto attr_it = ds->attributes.find("longitude_of_central_meridian");
-            if (attr_it != ds->attributes.end() && attr_it->second._class_ ==
-                1) {
-              def.olongitude = decode_hdf5_float(attr_it->second, -999.);
-            }
-            attr_it = ds->attributes.find("standard_parallel");
-            if (attr_it != ds->attributes.end() && attr_it->second._class_ ==
-                1) {
-              def.stdparallel1 = -99.;
-              if (attr_it->second.dim_sizes.size() == 1) {
-                if (attr_it->second.dim_sizes[0] == 1) {
-                  def.stdparallel1 = decode_hdf5_float(attr_it->second, -99.);
-                  def.stdparallel2 = def.stdparallel1;
-                } else if (attr_it->second.dim_sizes[0] == 2) {
-                  def.stdparallel1 = decode_hdf5_float(attr_it->second, -99.,
-                      0);
-                  def.stdparallel2 = decode_hdf5_float(attr_it->second, -99.,
-                      1);
-                }
-              }
-            }
-            if (def.olongitude > -999. && def.stdparallel1 > -99.) {
-              def.llatitude = def.stdparallel1;
-              def.projection_flag = def.llatitude >= 0. ? 0 : 1;
-              def.type = Grid::Type::lambertConformal;
-              determined_grid_type = true;
-            }
-          }
-        }
-        if (!determined_grid_type ) {
+        if (!determined_grid_type(grid_data, dim, def)) {
           log_error2("(6)unable to determine grid definition from '" +
               coord_vars.lat_ids[n] + "' and '" + coord_vars.lon_ids[n] + "'",
               F, g_util_ident);
