@@ -4008,24 +4008,6 @@ bool grid_is_lambert_conformal(const GridData& grid_data, Grid::GridDimensions&
       grid_data.lon.data_array, dim, def)) {
     return true;
   }
-  if (gatherxml::verbose_operation) {
-    cout << "...check for a Lambert-Conformal projection finished. Not a "
-        "Lambert-Conformal projection." << endl;
-  }
-  return false;
-}
-
-bool determined_grid_type(const GridData& grid_data, Grid::GridDimensions& dim,
-    Grid::GridDefinition& def) {
-  bool b = false; // return value
-  b = grid_is_polar_stereographic(grid_data, dim, def);
-  if (b) {
-    return b;
-  }
-  b = grid_is_lambert_conformal(grid_data, dim, def);
-  if (b) {
-    return b;
-  }
   if (def.dx > 0. && def.dy > 0. && dim.x > 0 && dim.y > 0) {
     auto ds = sget_hdf5()->dataset("/lambert_conformal_conic");
     if (ds != nullptr) {
@@ -4053,6 +4035,24 @@ bool determined_grid_type(const GridData& grid_data, Grid::GridDimensions& dim,
         return true;
       }
     }
+  }
+  if (gatherxml::verbose_operation) {
+    cout << "...check for a Lambert-Conformal projection finished. Not a "
+        "Lambert-Conformal projection." << endl;
+  }
+  return false;
+}
+
+bool determined_grid_type(const GridData& grid_data, Grid::GridDimensions& dim,
+    Grid::GridDefinition& def, const CoordinateVariables& coord_vars) {
+  bool b = false; // return value
+  b = grid_is_polar_stereographic(grid_data, dim, def);
+  if (b) {
+    return b;
+  }
+  b = grid_is_lambert_conformal(grid_data, dim, def);
+  if (b) {
+    return b;
   }
   return b;
 }
@@ -4463,7 +4463,7 @@ if (!grid_data.reference_time.id.empty()) {
             continue;
           }
         }
-        if (!determined_grid_type(grid_data, dim, def)) {
+        if (!determined_grid_type(grid_data, dim, def, coord_vars)) {
           log_error2("(6)unable to determine grid definition from '" +
               coord_vars.lat_ids[n] + "' and '" + coord_vars.lon_ids[n] + "'",
               F, g_util_ident);
